@@ -1,7 +1,7 @@
 class_name PermitCoreClient
 extends RefCounted
 ## Official Godot client. Call network operations with await from the SceneTree thread.
-const VERSION := "2.2.0"
+const VERSION := "2.2.1"
 const Types = preload("permitcore_types.gd")
 const TokenCrypto = preload("permitcore_crypto.gd")
 const Transport = preload("permitcore_transport.gd")
@@ -77,6 +77,108 @@ func deactivate(tenant_slug: String, license_key: String, activation_id: String)
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	var response := await _request("api/v1/portal/" + tenant_slug.uri_encode() + "/deactivate", HTTPClient.METHOD_POST, {"licenseKey": license_key, "activationId": activation_id})
 	return response.status == 204 and response.kind == "ok"
+
+# Safe client-side balance read. No API key, cache write or offline fallback.
+func get_credit_balance(license_key: String) -> Types.CreditResult:
+	return await _credits("api/v1/credits/balance?licenseKey=" + license_key.uri_encode())
+
+# Backend/dedicated server only. Never ship api_key inside a game export.
+func consume_credits(license_key: String, amount: int, idempotency_key: String, api_key: String, reason: String = "") -> Types.CreditResult:
+	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n"):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"licenseKey":license_key, "amount":amount, "idempotencyKey":idempotency_key}
+	if not reason.is_empty():
+		body.reason = reason
+	return await _credits("api/v1/credits/consume", body, api_key)
+
+# Backend/dedicated server only. Never ship a grant key in a game export.
+func grant_credits(license_key: String, amount: int, idempotency_key: String, api_key: String, reason: String = "") -> Types.CreditResult:
+	if _invalid_grant_key(api_key):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"licenseKey": license_key, "amount": amount, "idempotencyKey": idempotency_key}
+	if not reason.is_empty():
+		body.reason = reason
+	return await _credits("api/v1/credits/grant", body, api_key)
+
+func reverse_credit_grant(license_key: String, idempotency_key: String, api_key: String) -> Types.CreditResult:
+	if _invalid_grant_key(api_key):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	return await _credits("api/v1/credits/grant/reverse", {"licenseKey":license_key,"idempotencyKey":idempotency_key}, api_key)
+
+func _invalid_grant_key(api_key: String) -> bool:
+	return api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n")
+
+func create_top_up_reference(license_key: String, api_key: String) -> Types.TopUpReferenceResult:
+	var result := Types.TopUpReferenceResult.new()
+	if _invalid_grant_key(api_key):
+		result.error_code = "invalid_request"
+		return result
+	var response := await _request("api/v1/credits/topup-reference", HTTPClient.METHOD_POST, {"licenseKey":license_key}, api_key)
+	var data: Variant = response.data
+	if response.kind != "ok":
+		var code: Variant = data.get("errorCode") if data is Dictionary else null
+		result.error_code = code if response.kind == "http" and code is String else "http_error" if response.kind == "http" else "request_failed"
+		return result
+	var pattern := RegEx.new()
+	pattern.compile("^pctu_[a-f0-9]{64}$")
+	if not data is Dictionary or not data.get("reference") is String or data.reference.length() != 69 or pattern.search(data.reference) == null or not data.get("expiresAt") is String:
+		result.error_code = "invalid_response"
+		return result
+	result.reference = data.reference
+	result.expires_at = data.expiresAt
+	return result
+
+func _credits(path: String, body: Variant = null, api_key: String = "") -> Types.CreditResult:
+	var result := Types.CreditResult.new()
+	var response := await _request(path, HTTPClient.METHOD_GET if body == null else HTTPClient.METHOD_POST, body, api_key)
+	var data: Variant = response.data
+	if response.kind != "ok":
+		var error: Variant = data.get("errorCode") if data is Dictionary else null
+		result.error_code = error if response.kind == "http" and error is String and not error.is_empty() else "http_error" if response.kind == "http" else "request_failed"
+		return result
+	if not data is Dictionary or not data.get("allowed") is bool:
+		result.error_code = "invalid_response"
+		return result
+	var exact := {}
+	for field in ["remaining", "allowanceRemaining", "topUpRemaining"]:
+		var number: Variant = data.get(field)
+		var value: Variant = _credit_integer(str(response.get("raw", "")), field)
+		if not (number is int or number is float) or value == null:
+			result.error_code = "invalid_response"
+			return result
+		exact[field] = value
+	result.allowed = data.allowed
+	result.remaining = int(exact.remaining)
+	result.allowance_remaining = int(exact.allowanceRemaining)
+	result.top_up_remaining = int(exact.topUpRemaining)
+	result.period_ends_at = data.get("periodEndsAt")
+	result.replayed = data.get("replayed", false) == true
+	result.error_code = str(data.errorCode) if data.get("errorCode") != null else ""
+	return result
+
+func _credit_integer(raw: String, field: String) -> Variant:
+	var regex := RegEx.new()
+	regex.compile("\"(remaining|allowanceRemaining|topUpRemaining)\"\\s*:\\s*(-?(?:0|[1-9][0-9]*))(?=\\s*[,}])")
+	var count := 0
+	var value: Variant = null
+	for match in regex.search_all(raw):
+		if match.get_string(1) != field:
+			continue
+		count += 1
+		var token: String = match.get_string(2)
+		var negative := token.begins_with("-")
+		var digits := token.trim_prefix("-")
+		var maximum := "9223372036854775808" if negative else "9223372036854775807"
+		if digits.length() > 19 or digits.length() == 19 and digits.casecmp_to(maximum) > 0:
+			return null
+		value = token.to_int()
+	return value if count == 1 else null
 
 func meter(license_key: String, event_name: String, quantity: int = 1, meta: Variant = null) -> bool:
 	var body := {"licenseKey": license_key, "eventName": event_name, "quantity": maxi(1, quantity)}
@@ -240,7 +342,7 @@ func _load_cache(key: String, device: String, product: String, activation: bool)
 	result.message = "Offline mode — cryptographically verified until " + str(p.get("validUntil", ""))
 	return result
 
-func _request(path: String, method: HTTPClient.Method, payload: Variant = null) -> Dictionary:
+func _request(path: String, method: HTTPClient.Method, payload: Variant = null, api_key: String = "") -> Dictionary:
 	if not configuration_error.is_empty():
 		return {"kind":"configuration", "status":0, "data":null}
 	var tree := Engine.get_main_loop() as SceneTree
@@ -248,14 +350,14 @@ func _request(path: String, method: HTTPClient.Method, payload: Variant = null) 
 		return {"kind":"transient", "status":0, "data":null}
 	var safe := method == HTTPClient.METHOD_GET and (path == "api/v1/nonce" or path.ends_with("/public-key")) or method == HTTPClient.METHOD_POST and path in ["api/v1/validate", "api/v1/float/heartbeat"]
 	for attempt in range(_max_retries + 1):
-		var response := await _attempt(tree, path, method, payload)
+		var response := await _attempt(tree, path, method, payload, api_key)
 		if response.kind != "transient" or not safe or attempt == _max_retries:
 			return response
 		await tree.create_timer(minf(0.25 * pow(2.0, attempt), 2.0), true, false, true).timeout
 	return {"kind":"transient", "status":0, "data":null}
 
-func _attempt(tree: SceneTree, path: String, method: HTTPClient.Method, payload: Variant) -> Dictionary:
-	return await Transport.request(tree, _base_url + "/" + path, method, payload, _timeout, _tls_ca)
+func _attempt(tree: SceneTree, path: String, method: HTTPClient.Method, payload: Variant, api_key: String = "") -> Dictionary:
+	return await Transport.request(tree, _base_url + "/" + path, method, payload, _timeout, _tls_ca, PackedStringArray(["X-Api-Key: " + api_key]) if not api_key.is_empty() else PackedStringArray())
 
 func _effective_device_id(override: String = "") -> String:
 	var value := override.strip_edges()

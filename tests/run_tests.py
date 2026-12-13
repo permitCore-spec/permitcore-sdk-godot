@@ -28,6 +28,7 @@ def run(engine, project, output=None):
         'httpAuthority', 'httpLicenseResponses', 'httpTransientResponses',
         'floatingCases', 'operationCases', 'transportCases')
         for i, value in enumerate(contract[group])}
+    cases.update({f'credits-{i}':value for i,value in enumerate(contract['credits']['cases'])})
     cases.update({'security-cache': {'status':503, 'body':''},
                   'timeout': {'status':200, 'body':'{"isValid":true}', 'delay':0.7},
                   'tls': {'status':200, 'body':'{"isValid":true}'},
@@ -35,6 +36,7 @@ def run(engine, project, output=None):
                   'offline-online-denied': {'status':403, 'body':'{"isValid":true}', 'operation':'offline_verify'}})
     counts = Counter()
     bodies = {}
+    headers = {}
     fixture_failures = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -62,6 +64,7 @@ def run(engine, project, output=None):
             length = int(self.headers.get('Content-Length', '0'))
             raw = self.rfile.read(length) if length else b''
             bodies.setdefault(key, []).append((self.command, self.path, raw))
+            headers.setdefault(key, []).append(self.headers.get('X-Api-Key'))
             statuses = value.get('nonceStatuses', [200]) if nonce else value.get('statuses', [value.get('status', 200)])
             status = statuses[min(request_index, len(statuses) - 1)]
             body = value.get('nonceBody', '{"nonce":"fixture-nonce"}') if nonce else value.get('body', '')
@@ -130,6 +133,21 @@ def run(engine, project, output=None):
             errors.append(case_id + ': wrong nonce count ' + str(counts[case_id, 'nonce']))
     for case_id, value in cases.items():
         operation = value.get('operation', 'validate')
+        if operation in ('creditBalance','creditConsume','creditGrant','creditReverse','creditReference'):
+            records=bodies.get((case_id,'operation'),[])
+            if len(records)!=1 or counts[case_id,'nonce']!=0:
+                errors.append(case_id+': credit operation did not send exactly once')
+            consume=operation=='creditConsume';post=operation!='creditBalance'
+            for index,(method,path,raw) in enumerate(records):
+                expected_path='/'+case_id+value.get('path','/api/v1/credits/consume' if consume else '/api/v1/credits/balance?licenseKey=QA-CREDIT-KEY')
+                if method!=('POST' if post else 'GET') or path!=expected_path:
+                    errors.append(case_id+': wrong credit method/path')
+                if headers[(case_id,'operation')][index]!=('permit_credits_test_QA_SERVER_ONLY' if post else None):
+                    errors.append(case_id+': API key header escaped consume boundary')
+                if post:
+                    if json.loads(raw)!=value.get('request',contract['credits']['consume']['request']):errors.append(case_id+': wrong credit body')
+                elif raw:errors.append(case_id+': GET balance unexpectedly sent a body')
+            continue
         for method, path, raw in bodies.get((case_id, 'operation'), []):
             if method != 'POST':
                 errors.append(case_id + ': operation must POST')

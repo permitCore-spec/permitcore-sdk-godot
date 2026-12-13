@@ -70,3 +70,20 @@ class TokenResult:
 	var payload: Dictionary = {}
 	var is_revoked: bool = false
 	var data: Dictionary = {}
+
+# Online-only prepaid result; never written to license cache files.
+class CreditResult:
+	extends RefCounted
+	var allowed: bool = false
+	var remaining: int = 0
+	var allowance_remaining: int = 0
+	var top_up_remaining: int = 0
+	var period_ends_at: Variant = null
+	var replayed: bool = false
+	var error_code: String = ""
+
+class TopUpReferenceResult:
+	extends RefCounted
+	var reference: String = ""
+	var expires_at: String = ""
+	var error_code: String = ""

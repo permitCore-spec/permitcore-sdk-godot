@@ -1,10 +1,14 @@
 # PermitCore Godot SDK
 
-Native GDScript add-on for Godot4.7+, source version2.2.0. Full shared PermitCore business
+Start here: [create a product, integrate licensing and publish your Store](https://permitcore.dev/docs/getting-started).
+
+Native GDScript add-on for Godot4.7+, source version2.2.1. Full shared PermitCore business
 surface: product-scoped validation and nonce-protected activation, device removal, usage
 reporting, floating sessions and configured-trust offline activation/grace caches.
 
-Version2.2.0 is published on [GitHub](https://github.com/permitCore-spec/permitcore-sdk-godot/releases/tag/v2.2.0).
+The earlier version2.2.0 is published on [GitHub](https://github.com/permitCore-spec/permitcore-sdk-godot/releases/tag/v2.2.0).
+Version2.2.1 is being prepared with credit balance/consumption methods and onboarding links;
+its publication will be recorded separately. Existing version2.2.0 is retained unchanged.
 It is also available on the [Godot Asset Store](https://store.godotengine.org/asset/permitcore/permitcore-sdk/)
 (public page and version2.2.0 download verified on20November2026).
 Godot4.7.2 native tests pass on Windows, Linux and macOS. The Windows editor and interactive
@@ -130,3 +134,67 @@ loopback HTTP/TLS requests, timeout/retry/non-replay and game-loop responsivenes
 cryptography dependency is test-only. A standalone distribution includes `test-vectors/`;
 in the monorepo it resolves `../test-vectors/`. No real credentials or hosted payments are
 used by these fixtures. Real hosted/editor/export evidence is a separate release gate.
+
+
+## Credits and BYOK
+
+These online credit methods are included in this SDK source release. Check the registry release ledger before selecting a published version.
+`getCreditBalance` (idiomatic spelling below) reads the online balance without an
+API key and is safe in client applications. Consumption belongs on your developer
+backend/dedicated server. **Never embed an API key in a shipped game, browser or
+desktop build.** Pass the server API key explicitly per call; it is never placed in
+the license/offline cache. Prefer a restricted `credits:consume` key.
+
+```gdscript
+var balance = await client.get_credit_balance(license_key)
+# This line belongs on the developer backend/dedicated server only.
+var debit = await client.consume_credits(license_key, 5, job_id, server_api_key, "image_render")
+```
+
+The typed result carries allowed, remaining, allowanceRemaining, topUpRemaining,
+periodEndsAt, replayed and errorCode (idiomatic property names apply). Insufficient
+credits are HTTP200 with `allowed=false` and `insufficient_credits`. Network, HTTP
+and malformed-response failures never allow offline consumption. Credit calls make
+one attempt; retry the same durable job idempotency key after an uncertain result.
+A conflicting amount returns409. Proceed with paid work only when allowed is true.
+
+BYOK uses the existing validated-license feature helper; these application functions
+are illustrative placeholders, not SDK methods:
+
+```gdscript
+if result.has_feature("byok"):
+    use_customer_provider_key()
+else:
+    await call_your_credit_consuming_backend()
+```
+
+Keep provider keys on the appropriate customer/backend boundary. The fallback
+backend consumes credits before running the paid action and durably tracks job
+completion. See [developer HTTP, scope, migration and payment contract](../../docs/AI_CREDITS.md).
+
+
+### Credit top-ups
+
+`grant_credits / reverse_credit_grant / create_top_up_reference` add online grant, reversal and top-up-reference operations.
+Pass the server API key explicitly on each call; it is never cached. A `credits:grant`
+key can call only those three operations. Grant/reverse require an enabled
+`Credits:TopUpsEnabled` server; creating a grant key also requires scoped-key issuance.
+Use one durable idempotency key per paid grant; repeat it after an uncertain response.
+Refund reversal can leave negative credit debt, without revoking the software license.
+
+**Server-side/backend or dedicated server only. Never embed or ship a grant key in
+client software, browser code, a game, Unity/Godot export or desktop application.**
+A top-up reference has separate reference/expiry/error fields; send it to the provider
+checkout for an existing license. It grants no access by itself. These operations perform no automatic retries or offline fallback.
+See the repository developer contract `docs/AI_CREDITS.md` for supported payment channels,
+provider metadata fields, uniform target errors and rollout/rollback boundaries.
+
+
+### Credit balance webhooks
+
+The vendor's HTTPS backend can subscribe to `credits.balance_low` and
+`credits.depleted`. Verify the existing webhook signature and deduplicate event IDs.
+The payload contains license/product IDs, balance split, period end and threshold;
+no license key, customer email, payment source or idempotency key. Customer balance
+and recent activity are web-account features, not SDK methods. Existing credit
+methods use the shared HTTP contract. Check the release ledger for publication status.

@@ -3,16 +3,16 @@ extends RefCounted
 ## HTTPClient never follows redirects. TLSOptions.client keeps CA/hostname verification.
 const BODY_LIMIT := 4 * 1024 * 1024
 
-static func request(tree: SceneTree, url: String, method: HTTPClient.Method, payload: Variant, timeout_seconds: float, tls_ca: X509Certificate = null) -> Dictionary:
+static func request(tree: SceneTree, url: String, method: HTTPClient.Method, payload: Variant, timeout_seconds: float, tls_ca: X509Certificate = null, extra_headers: PackedStringArray = PackedStringArray()) -> Dictionary:
 	var regex := RegEx.new()
-	regex.compile("^(https?)://(\\[[0-9A-Fa-f:]+\\]|[^/:?#\\s]+)(?::([0-9]{1,5}))?(/[^?#]*)?$")
+	regex.compile("^(https?)://(\\[[0-9A-Fa-f:]+\\]|[^/:?#\\s]+)(?::([0-9]{1,5}))?(/[^?#]*)?(\\?[^#]*)?$")
 	var match := regex.search(url)
 	if match == null:
 		return _finish(0, PackedByteArray(), false)
 	var secure := match.get_string(1) == "https"
 	var host := match.get_string(2).trim_prefix("[").trim_suffix("]")
 	var port := match.get_string(3).to_int() if not match.get_string(3).is_empty() else (443 if secure else 80)
-	var path := match.get_string(4) if not match.get_string(4).is_empty() else "/"
+	var path := (match.get_string(4) if not match.get_string(4).is_empty() else "/") + match.get_string(5)
 	var http := HTTPClient.new()
 	var deadline := Time.get_ticks_msec() + int(timeout_seconds * 1000)
 	if http.connect_to_host(host, port, TLSOptions.client(tls_ca) if secure else null) != OK:
@@ -26,7 +26,8 @@ static func request(tree: SceneTree, url: String, method: HTTPClient.Method, pay
 	if http.get_status() != HTTPClient.STATUS_CONNECTED:
 		http.close()
 		return _finish(0, PackedByteArray(), false)
-	var headers := PackedStringArray(["User-Agent: PermitCore-Godot/2.2.0", "Accept: application/json", "Accept-Encoding: identity"])
+	var headers := PackedStringArray(["User-Agent: PermitCore-Godot/2.2.1", "Accept: application/json", "Accept-Encoding: identity"])
+	headers.append_array(extra_headers)
 	var body := ""
 	if payload != null:
 		headers.append("Content-Type: application/json")
@@ -74,5 +75,5 @@ static func _finish(status: int, bytes: PackedByteArray, complete: bool) -> Dict
 	if status >= 200 and status < 300:
 		if not complete or status != 204 and parsed != OK:
 			return {"kind":"invalid", "status":status, "data":null}
-		return {"kind":"ok", "status":status, "data":data}
+		return {"kind":"ok", "status":status, "data":data, "raw":bytes.get_string_from_utf8()}
 	return {"kind":"transient", "status":status, "data":null}

@@ -72,6 +72,8 @@ func _run() -> void:
 		await _http_cases()
 		if args.size() > 2:
 			await _security_cases(JSON.parse_string(FileAccess.get_file_as_string(args[2])))
+	if not _base.is_empty():
+		await _credit_cases()
 	var report := {"result":"PASS" if _failures.is_empty() else "FAIL", "checks":_checks, "failures":_failures, "engine":Engine.get_version_info().string, "httpFixtures":not _base.is_empty()}
 	print(JSON.stringify(report))
 	quit(0 if _failures.is_empty() else 1)
@@ -166,3 +168,37 @@ func _security_cases(security: Dictionary) -> void:
 	Engine.time_scale = 1.0
 	_check(not timeout.is_valid and timeout.error_code == "RequestFailed", "bounded attempt timeout")
 	_check(Time.get_ticks_msec() - started < 1000 and Engine.get_process_frames() > before + 5, "request and retry do not block paused game loop")
+
+func _credit_cases() -> void:
+	for index in range(_contract.credits.cases.size()):
+		var vector: Dictionary = _contract.credits.cases[index]
+		var id := "credits-" + str(index)
+		var client := _client(id)
+		var consume: bool = vector.operation == "creditConsume"
+		var result: Types.CreditResult
+		if vector.operation == "creditGrant":
+			result = await client.grant_credits("QA-CREDIT-KEY",5,"qa-credit-request-0001","permit_credits_test_QA_SERVER_ONLY","qa_render")
+		elif vector.operation == "creditReverse":
+			result = await client.reverse_credit_grant("QA-CREDIT-KEY","qa-credit-request-0001","permit_credits_test_QA_SERVER_ONLY")
+		elif vector.operation == "creditReference":
+			var reference := await client.create_top_up_reference("QA-CREDIT-KEY","permit_credits_test_QA_SERVER_ONLY")
+			if vector.has("expectedReference"):
+				_check(reference.reference == vector.expectedReference and reference.expires_at == vector.expectedExpiresAt,id + "/reference")
+			result = Types.CreditResult.new()
+			result.allowed = not reference.reference.is_empty()
+			result.error_code = reference.error_code
+		elif consume:
+			result = await client.consume_credits("QA-CREDIT-KEY",5,"qa-credit-request-0001","permit_credits_test_QA_SERVER_ONLY","qa_render")
+		else:
+			result = await client.get_credit_balance("QA-CREDIT-KEY")
+
+		_check(result.allowed == vector.expectedAllowed, id + "/allowed")
+		var expected_code: String = "" if vector.expectedErrorCode == null else str(vector.expectedErrorCode)
+		_check(result.error_code == expected_code, id + "/error: " + result.error_code)
+		_check(not FileAccess.file_exists(client._cache_path("QA-CREDIT-KEY")), id + "/no credit cache")
+		if vector.has("expectedAmounts"):
+			_check(result.remaining == str(vector.expectedAmounts.remaining).to_int(), id + "/remaining")
+			_check(result.allowance_remaining == str(vector.expectedAmounts.allowanceRemaining).to_int(), id + "/allowance")
+			_check(result.top_up_remaining == str(vector.expectedAmounts.topUpRemaining).to_int(), id + "/topup")
+			_check(result.replayed == vector.expected.replayed, id + "/replay")
+			_check(result.period_ends_at == vector.expected.periodEndsAt, id + "/period")
