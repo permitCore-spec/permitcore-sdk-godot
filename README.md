@@ -6,16 +6,16 @@ Native GDScript add-on for Godot4.7+, source version2.2.1. Full shared PermitCor
 surface: product-scoped validation and nonce-protected activation, device removal, usage
 reporting, floating sessions and configured-trust offline activation/grace caches.
 
-The earlier version2.2.0 is published on [GitHub](https://github.com/permitCore-spec/permitcore-sdk-godot/releases/tag/v2.2.0).
-Version2.2.1 is being prepared with credit balance/consumption methods and onboarding links;
-its publication will be recorded separately. Existing version2.2.0 is retained unchanged.
-It is also available on the [Godot Asset Store](https://store.godotengine.org/asset/permitcore/permitcore-sdk/)
-(public page and version2.2.0 download verified on20November2026).
-Godot4.7.2 native tests pass on Windows, Linux and macOS. The Windows editor and interactive
-Windows release export are checked; a Linux x86_64 release export starts headlessly. Real
-hosted acceptance covers activation, product/feature checks, signed grace/manual proof,
-metering, floating sessions, device removal and revocation using owned TEST licenses.
-These checks do not certify mobile, Web, console or macOS export targets. The engine and this SDK use MIT licenses.
+Version2.2.1 is published on [GitHub](https://github.com/permitCore-spec/permitcore-sdk-godot/releases/tag/v2.2.1)
+with credit operations and onboarding links. Its [Godot Asset Store](https://store.godotengine.org/asset/permitcore/permitcore-sdk/)
+update is submitted and awaits approval; the Store still publishes2.2.0 until that review finishes.
+Existing immutable2.2.0 and2.2.1 artifacts are retained unchanged.
+
+This2.2.1 release passes426 native checks in Godot4.7.2 on Windows, including179
+loopback requests across123 fixture cases. Earlier2.2.0 acceptance also covered
+Linux/macOS native tests, the Windows editor/desktop export and a headless Linux
+export. Those earlier results do not certify new2.2.1 exports or other platforms.
+Validate your actual target before shipping. The engine and SDK use MIT licenses.
 
 ## Install
 

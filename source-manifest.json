@@ -1,11 +1,11 @@
 {
   "sdk": "godot",
   "version": "2.2.1",
-  "sourceCommit": "435cef6dcced77e5931d76bd08dd7a6f8438fab1",
+  "sourceCommit": "049040b8f58541bf744569c435d2743a82084ca5",
   "sha256": {
     "CHANGELOG.md": "06ddc86115e1210ab2d7ba467e18396d1618f303526394cbf27a8f147300db81",
     "LICENSE": "472c050cdd70ebad87871cb0ed5398dc783cc52d7d9e716faf932e01b8cbab74",
-    "README.md": "a60657a00df4700aa700a8ea10609a6564e68a9814ec21bbfab0caa2b6d63db5",
+    "README.md": "843aedeff7d994c4509819c5534a2cafb2c537df3af728b97ceebd0bcda2162f",
     "addons/permitcore/permitcore_client.gd": "a9bb50934838d4ad7fa00998405de9a130ff635401a951b9405a7975dffb1037",
     "addons/permitcore/permitcore_client.gd.uid": "d5e2691d1fff28181889fa203ac8a460d80792179410901bf7d069e3f6db2d27",
     "addons/permitcore/permitcore_crypto.gd": "76e4ccdf3f4a49f0a16e79acc17c919e62ee43ef1802431e122c0b612635f09c",
