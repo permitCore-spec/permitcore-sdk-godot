@@ -7,8 +7,8 @@ surface: product-scoped validation and nonce-protected activation, device remova
 reporting, floating sessions and configured-trust offline activation/grace caches.
 
 Version2.2.1 is published on [GitHub](https://github.com/permitCore-spec/permitcore-sdk-godot/releases/tag/v2.2.1)
-with credit operations and onboarding links. Its [Godot Asset Store](https://store.godotengine.org/asset/permitcore/permitcore-sdk/)
-update is submitted and awaits approval; the Store still publishes2.2.0 until that review finishes.
+with credit operations and onboarding links. Version2.2.1 is also Stable Published on the
+[Godot Asset Store](https://store.godotengine.org/asset/permitcore/permitcore-sdk/), verified15December2026.
 Existing immutable2.2.0 and2.2.1 artifacts are retained unchanged.
 
 This2.2.1 release passes426 native checks in Godot4.7.2 on Windows, including179
