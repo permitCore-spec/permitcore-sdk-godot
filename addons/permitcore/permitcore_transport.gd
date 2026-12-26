@@ -26,7 +26,7 @@ static func request(tree: SceneTree, url: String, method: HTTPClient.Method, pay
 	if http.get_status() != HTTPClient.STATUS_CONNECTED:
 		http.close()
 		return _finish(0, PackedByteArray(), false)
-	var headers := PackedStringArray(["User-Agent: PermitCore-Godot/2.2.1", "Accept: application/json", "Accept-Encoding: identity"])
+	var headers := PackedStringArray(["User-Agent: PermitCore-Godot/2.3.0", "Accept: application/json", "Accept-Encoding: identity"])
 	headers.append_array(extra_headers)
 	var body := ""
 	if payload != null:

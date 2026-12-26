@@ -1,7 +1,7 @@
 class_name PermitCoreClient
 extends RefCounted
 ## Official Godot client. Call network operations with await from the SceneTree thread.
-const VERSION := "2.2.1"
+const VERSION := "2.3.0"
 const Types = preload("permitcore_types.gd")
 const TokenCrypto = preload("permitcore_crypto.gd")
 const Transport = preload("permitcore_transport.gd")
@@ -83,6 +83,82 @@ func get_credit_balance(license_key: String) -> Types.CreditResult:
 	return await _credits("api/v1/credits/balance?licenseKey=" + license_key.uri_encode())
 
 # Backend/dedicated server only. Never ship api_key inside a game export.
+func hold_credits(license_key: String, amount: int, idempotency_key: String, api_key: String, reason: String = "", expires_in_seconds: int = -1, provider_request_id: String = "", initiator: String = "", run_id: String = "") -> Types.CreditResult:
+	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n"):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"licenseKey": license_key, "amount": amount, "idempotencyKey": idempotency_key}
+	if reason != "":
+		body.reason = reason
+	if expires_in_seconds != -1:
+		body.expiresInSeconds = expires_in_seconds
+	if provider_request_id != "":
+		body.providerRequestId = provider_request_id
+	if initiator != "":
+		body.initiator = initiator
+	if run_id != "":
+		body.runId = run_id
+	return await _credits("api/v1/credits/hold", body, api_key)
+
+func settle_credits(hold_id: String, amount: int, idempotency_key: String, api_key: String, provider_request_id: String = "", initiator: String = "", run_id: String = "") -> Types.CreditResult:
+	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n") or hold_id.length() != 36 or not hold_id.replace("-", "").is_valid_hex_number(false):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"amount": amount, "idempotencyKey": idempotency_key}
+	if provider_request_id != "":
+		body.providerRequestId = provider_request_id
+	if initiator != "":
+		body.initiator = initiator
+	if run_id != "":
+		body.runId = run_id
+	return await _credits("api/v1/credits/hold/" + hold_id + "/settle", body, api_key)
+
+func release_credits(hold_id: String, idempotency_key: String, api_key: String) -> Types.CreditResult:
+	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n") or hold_id.length() != 36 or not hold_id.replace("-", "").is_valid_hex_number(false):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"idempotencyKey": idempotency_key}
+	return await _credits("api/v1/credits/hold/" + hold_id + "/release", body, api_key)
+
+func reverse_credit_consume(license_key: String, idempotency_key: String, reversal_idempotency_key: String, reason: String, api_key: String, amount: int = -1, provider_request_id: String = "") -> Types.CreditResult:
+	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n"):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"licenseKey": license_key, "idempotencyKey": idempotency_key, "reversalIdempotencyKey": reversal_idempotency_key, "reason": reason}
+	if amount != -1:
+		body.amount = amount
+	if provider_request_id != "":
+		body.providerRequestId = provider_request_id
+	return await _credits("api/v1/credits/consume/reverse", body, api_key)
+
+func quote_credits(license_key: String, amount: int, api_key: String) -> Types.CreditResult:
+	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n"):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"licenseKey": license_key, "amount": amount}
+	return await _credits("api/v1/credits/quote", body, api_key)
+
+func consume_credits_with_metadata(license_key: String, amount: int, idempotency_key: String, api_key: String, reason: String = "", provider_request_id: String = "", initiator: String = "", run_id: String = "") -> Types.CreditResult:
+	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n"):
+		var failure := Types.CreditResult.new()
+		failure.error_code = "invalid_request"
+		return failure
+	var body := {"licenseKey": license_key, "amount": amount, "idempotencyKey": idempotency_key}
+	if reason != "":
+		body.reason = reason
+	if provider_request_id != "":
+		body.providerRequestId = provider_request_id
+	if initiator != "":
+		body.initiator = initiator
+	if run_id != "":
+		body.runId = run_id
+	return await _credits("api/v1/credits/consume", body, api_key)
+
 func consume_credits(license_key: String, amount: int, idempotency_key: String, api_key: String, reason: String = "") -> Types.CreditResult:
 	if api_key.strip_edges().is_empty() or api_key.contains("\r") or api_key.contains("\n"):
 		var failure := Types.CreditResult.new()
@@ -158,6 +234,25 @@ func _credits(path: String, body: Variant = null, api_key: String = "") -> Types
 	result.allowance_remaining = int(exact.allowanceRemaining)
 	result.top_up_remaining = int(exact.topUpRemaining)
 	result.period_ends_at = data.get("periodEndsAt")
+	if data.get("held") != null:
+		result.held = int(data["held"])
+	result.hold_id = data.get("holdId")
+	if data.get("heldAmount") != null:
+		result.held_amount = int(data["heldAmount"])
+	result.hold_expires_at = data.get("holdExpiresAt")
+	if data.get("releasedAmount") != null:
+		result.released_amount = int(data["releasedAmount"])
+	if data.get("chargedFromAllowance") != null:
+		result.charged_from_allowance = int(data["chargedFromAllowance"])
+	if data.get("chargedFromTopUp") != null:
+		result.charged_from_top_up = int(data["chargedFromTopUp"])
+	if data.get("remainingAfter") != null:
+		result.remaining_after = int(data["remainingAfter"])
+	if data.get("retryAfterSeconds") != null:
+		result.retry_after_seconds = int(data["retryAfterSeconds"])
+	result.unit_label = data.get("unitLabel")
+	result.unit_label_plural = data.get("unitLabelPlural")
+
 	result.replayed = data.get("replayed", false) == true
 	result.error_code = str(data.errorCode) if data.get("errorCode") != null else ""
 	return result

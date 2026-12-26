@@ -79,6 +79,18 @@ class CreditResult:
 	var allowance_remaining: int = 0
 	var top_up_remaining: int = 0
 	var period_ends_at: Variant = null
+	var held: Variant = null
+	var hold_id: Variant = null
+	var held_amount: Variant = null
+	var hold_expires_at: Variant = null
+	var released_amount: Variant = null
+	var charged_from_allowance: Variant = null
+	var charged_from_top_up: Variant = null
+	var remaining_after: Variant = null
+	var retry_after_seconds: Variant = null
+	var unit_label: Variant = null
+	var unit_label_plural: Variant = null
+
 	var replayed: bool = false
 	var error_code: String = ""
 

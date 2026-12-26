@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- Add credit quotes, reservations, settlement, release, and reversal for trusted services.
+
 ## 2.2.1 — prepared 13 December 2026
 
 - Add typed online credit balance, consumption, grant, reversal and top-up-reference

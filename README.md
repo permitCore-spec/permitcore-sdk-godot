@@ -1,21 +1,22 @@
 # PermitCore Godot SDK
 
+## What's new in 2.3.0
+
+For variable-cost jobs, quote the cost, reserve a maximum with a hold, then settle the actual usage or release the hold. A quote does not reserve credits. Use a stable idempotency key per operation. Reverse a consumption only after a confirmed failure. Keep privileged operations on your server, never in distributed apps.
+
+
 Start here: [create a product, integrate licensing and publish your Store](https://permitcore.dev/docs/getting-started).
 
-Native GDScript add-on for Godot4.7+, source version2.2.1. Full shared PermitCore business
+[Connect your first device: install and runnable example](https://permitcore.dev/docs/getting-started?sdk=godot#sdk-quickstart). Keep its local license configuration private.
+
+Native GDScript add-on for Godot 4.7+, source version 2.3.0. Full shared PermitCore business
 surface: product-scoped validation and nonce-protected activation, device removal, usage
 reporting, floating sessions and configured-trust offline activation/grace caches.
 
-Version2.2.1 is published on [GitHub](https://github.com/permitCore-spec/permitcore-sdk-godot/releases/tag/v2.2.1)
-with credit operations and onboarding links. Version2.2.1 is also Stable Published on the
-[Godot Asset Store](https://store.godotengine.org/asset/permitcore/permitcore-sdk/), verified15December2026.
-Existing immutable2.2.0 and2.2.1 artifacts are retained unchanged.
-
-This2.2.1 release passes426 native checks in Godot4.7.2 on Windows, including179
-loopback requests across123 fixture cases. Earlier2.2.0 acceptance also covered
-Linux/macOS native tests, the Windows editor/desktop export and a headless Linux
-export. Those earlier results do not certify new2.2.1 exports or other platforms.
-Validate your actual target before shipping. The engine and SDK use MIT licenses.
+This source targets 2.3.0. Check the [GitHub releases](https://github.com/permitCore-spec/permitcore-sdk-godot/releases)
+and the [Godot Asset Store](https://store.godotengine.org/asset/permitcore/permitcore-sdk/)
+separately. Store moderation can delay a new version. Check the installed plugin version
+before calling new credit methods. Validate your actual export target before shipping.
 
 ## Install
 
@@ -198,3 +199,11 @@ The payload contains license/product IDs, balance split, period end and threshol
 no license key, customer email, payment source or idempotency key. Customer balance
 and recent activity are web-account features, not SDK methods. Existing credit
 methods use the shared HTTP contract. Check the release ledger for publication status.
+
+## Credit periods, expiry and retries
+
+The full allowance follows each verified paid period, with no proration or calendar-month reset. Unused allowance expires at reset. Purchased and manually granted top-ups carry over. For top-ups only, leave the allowance empty and sell packs. Expiry, revocation or a subscription ending can block spending once access ends. The stored top-up stays on the license and can be used if access resumes. Consume receipts last until tenant erasure. Retry the same action with its original key to recover its result across resets. Check or reserve before each step of a job and stop at the first refusal.
+
+List metered features and top-up expiry terms on your product page. Before starting, show “This action costs X, you have Y” using a quote. A quote reserves nothing. On an explicit insufficient balance response, show “Nothing was charged” and link to top-up. A timeout is an unknown result. Retry with the same key and reverse only after a confirmed provider failure.
+
+[Backend credit operations](https://permitcore.dev/docs/api#license-credits) include quote, hold, settle, release and consume reversal. Send mutations once from a trusted backend with a unique key per operation. Never ship a privileged key in an app.
